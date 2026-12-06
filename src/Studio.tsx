@@ -65,18 +65,17 @@ export default function Studio() {
     </header>
     {active && <div className="studio-toolbar">
       <div className="studio-tool-title"><span className="studio-tool-icon"><active.Icon size={18}/></span><div><strong>{active.label}</strong><small>{active.detail}</small></div></div>
-      <button className="studio-config-toggle" onClick={() => setSidebarOpen(v => !v)} aria-label={sidebarOpen ? 'Hide configuration' : 'Show configuration'} aria-expanded={sidebarOpen}><SlidersHorizontal size={17}/><span className="studio-config-label">Configuration</span>{sidebarOpen ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}</button>
+      <button className="studio-config-toggle" onClick={() => setSidebarOpen(v => !v)} aria-label={sidebarOpen ? 'Hide settings' : 'Show settings'} aria-expanded={sidebarOpen}><SlidersHorizontal size={17}/><span className="studio-config-label">Settings</span>{sidebarOpen ? <ChevronUp size={14}/> : <ChevronDown size={14}/>}</button>
       <div className="studio-mobile-switch" role="group" aria-label="Tool view"><button type="button" aria-pressed={sidebarOpen} onClick={() => setSidebarOpen(true)}>Settings</button><button type="button" aria-pressed={!sidebarOpen} onClick={() => setSidebarOpen(false)}>Preview</button></div>
       <div className="studio-actions">
         <input ref={inputRef} className="sr-only" type="file" accept=".json,application/json" aria-label="Import configuration JSON" onChange={event => {const file=event.target.files?.[0]; if(file) dispatchStudioCommand({action:'importConfig',file}); event.target.value='';}}/>
-        <button type="button" onClick={() => inputRef.current?.click()} title="Import configuration JSON"><FileUp size={16}/><span>Import config</span></button>
-        <button type="button" onClick={() => dispatchStudioCommand({action:'exportConfig'})} title="Export configuration JSON"><FileDown size={16}/><span>Export config</span></button>
+        <details className="studio-config-menu"><summary aria-label="Configuration files" title="Configuration files">Config <span aria-hidden="true">↕</span></summary><div className="studio-config-menu-items"><button type="button" onClick={() => {inputRef.current?.click(); document.querySelector<HTMLDetailsElement>('.studio-config-menu')?.removeAttribute('open');}}><FileUp size={16}/> Import config</button><button type="button" onClick={() => {dispatchStudioCommand({action:'exportConfig'}); document.querySelector<HTMLDetailsElement>('.studio-config-menu')?.removeAttribute('open');}}><FileDown size={16}/> Export config</button></div></details>
         <button type="button" className="primary" disabled={exportState.status !== 'ready'} onClick={() => dispatchStudioCommand({action:'export3mf'})} title={exportState.reason ?? ({preparing:'Preparing 3MF geometry',ready:'Export 3MF',exporting:'Exporting 3MF',blocked:'Export unavailable'}[exportState.status])}><Download size={16}/><span>Export 3MF</span></button>
       </div>
     </div>}
     {Current && active ? <div className={`tool-host tool-${route} relief-${reliefPanel} ${sidebarOpen ? '' : 'sidebar-closed'}`} key={route}>
       <Suspense fallback={<div className="studio-loading">Opening {active.label}…</div>}><Current /></Suspense>
-      {sidebarOpen && <div className="studio-sidebar-header"><span><SlidersHorizontal size={15}/> CONFIGURATION</span><button type="button" onClick={() => setSidebarOpen(false)} aria-label="Collapse configuration"><ChevronDown size={17}/></button></div>}
+      {sidebarOpen && <div className="studio-sidebar-header"><span><SlidersHorizontal size={15}/> SETTINGS</span><button type="button" onClick={() => setSidebarOpen(false)} aria-label="Hide settings"><ChevronDown size={17}/></button></div>}
       {route === 'relief' && sidebarOpen && <div className="studio-sidebar-tabs"><button onClick={() => setReliefPanel('create')} aria-pressed={reliefPanel === 'create'}>Image & colors</button><button onClick={() => setReliefPanel('layers')} aria-pressed={reliefPanel === 'layers'}>Layers & print</button></div>}
     </div> : <Landing/>}
   </div>;

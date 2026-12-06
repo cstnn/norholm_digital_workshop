@@ -815,7 +815,27 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950">
-      <TopBar
+
+
+      <ThreeCanvas
+        config={config}
+        cells={cells}
+        onCellClick={handleCellClick}
+        onHoverCellChange={() => {}}
+        onToolModeChange={(toolMode) => handleConfigChange({ toolMode })}
+        onConfigChange={handleConfigChange}
+        onPrintabilityChange={setWorkerPrintability}
+        onGenerationChange={setIsGenerating}
+        cameraPresetTrigger={cameraPreset}
+        onCameraPresetHandled={() => setCameraPreset(null)}
+      />
+
+      <div className="fixed bottom-4 left-6 z-20 pointer-events-none hidden md:block text-[11px] font-mono text-slate-500 bg-slate-950/70 border border-slate-800/80 px-2.5 py-1.5 rounded-md backdrop-blur-sm">
+        Orbit: Left Click · Pan: Right Click · Zoom: Wheel · Undo: Ctrl/Cmd+Z
+      </div>
+
+      <ControlDock
+        headerContent={<TopBar
         config={config}
         cells={cells}
         canUndo={canUndo}
@@ -841,26 +861,7 @@ export default function App() {
         onExportConfig={handleExportConfig}
         onImportConfigFile={handleImportConfigFile}
         onReset={handleReset}
-      />
-
-      <ThreeCanvas
-        config={config}
-        cells={cells}
-        onCellClick={handleCellClick}
-        onHoverCellChange={() => {}}
-        onToolModeChange={(toolMode) => handleConfigChange({ toolMode })}
-        onConfigChange={handleConfigChange}
-        onPrintabilityChange={setWorkerPrintability}
-        onGenerationChange={setIsGenerating}
-        cameraPresetTrigger={cameraPreset}
-        onCameraPresetHandled={() => setCameraPreset(null)}
-      />
-
-      <div className="fixed bottom-4 left-6 z-20 pointer-events-none hidden md:block text-[11px] font-mono text-slate-500 bg-slate-950/70 border border-slate-800/80 px-2.5 py-1.5 rounded-md backdrop-blur-sm">
-        Orbit: Left Click · Pan: Right Click · Zoom: Wheel · Undo: Ctrl/Cmd+Z
-      </div>
-
-      <ControlDock
+      />}
         config={config}
         cells={cells}
         metrics={metrics}

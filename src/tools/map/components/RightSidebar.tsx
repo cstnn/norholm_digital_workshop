@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import {
   Camera,
@@ -46,6 +47,7 @@ import {
 } from '../types/map';
 
 interface RightSidebarProps {
+  locationControls?: ReactNode;
   collapsed: boolean;
   activeTab: DockTab;
   onChangeTab: (tab: DockTab) => void;
@@ -77,6 +79,7 @@ interface RightSidebarProps {
 
 export function RightSidebar({
   collapsed,
+  locationControls,
   activeTab,
   onChangeTab,
   location,
@@ -217,6 +220,7 @@ export function RightSidebar({
       aria-label="Map studio controls"
       className="relative z-10 flex h-full w-[372px] max-w-[92vw] shrink-0 flex-col border-l border-[#454c59] bg-[#313640]"
     >
+      {locationControls}
       {/* Persistent Model Spec & Explode Strip */}
       <div className="shrink-0 border-b border-[#454c59] bg-[#2d323b] px-4 py-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs text-zinc-300">

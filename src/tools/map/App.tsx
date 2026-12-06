@@ -832,31 +832,14 @@ export default function App() {
 
   return (
     <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#4e535c]">
-      <TopBar
-        activePresetId={activePresetId}
-        onSelectPreset={handleSelectPreset}
-        location={location}
-        onSearchLocation={handleSearchLocation}
-        onStopBuilding={handleStopBuilding}
-        onFetchLiveChicago={handleFetchLiveChicago}
-        nudgeStepMeters={nudgeStepMeters}
-        onChangeNudgeStep={setNudgeStepMeters}
-        onNudgeLocation={handleNudgeLocation}
-        isLoading={isLoading}
-        loadingMessage={loadingMessage}
-        errorMessage={errorMessage}
-        onCameraPreset={handleCameraPreset}
-        onImportConfig={handleImportConfig}
-        onExportConfig={handleExportConfig}
-        onQuickExport3mf={handleExport3mf}
-        isExporting={isExporting}
-        sidebarCollapsed={dockCollapsed}
-        onToggleSidebar={() => setDockCollapsed((prev) => !prev)}
-      />
+
 
       {/* Full-bleed Studio Workspace: 3D Viewport + Right Workbench Sidebar */}
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
         <main className="relative flex-1 min-w-0 overflow-hidden">
+          <div className="studio-map-camera" role="group" aria-label="Camera views">
+            {(['iso', 'top', 'angle'] as const).map(preset => <button key={preset} type="button" onClick={() => handleCameraPreset(preset)}>{preset === 'angle' ? 'Low angle' : preset === 'iso' ? 'Iso' : 'Top'}</button>)}
+          </div>
           <Viewport3D
             ref={viewportRef}
             mapData={mapData}
@@ -904,6 +887,27 @@ export default function App() {
         </main>
 
         <RightSidebar
+          locationControls={<TopBar
+        activePresetId={activePresetId}
+        onSelectPreset={handleSelectPreset}
+        location={location}
+        onSearchLocation={handleSearchLocation}
+        onStopBuilding={handleStopBuilding}
+        onFetchLiveChicago={handleFetchLiveChicago}
+        nudgeStepMeters={nudgeStepMeters}
+        onChangeNudgeStep={setNudgeStepMeters}
+        onNudgeLocation={handleNudgeLocation}
+        isLoading={isLoading}
+        loadingMessage={loadingMessage}
+        errorMessage={errorMessage}
+        onCameraPreset={handleCameraPreset}
+        onImportConfig={handleImportConfig}
+        onExportConfig={handleExportConfig}
+        onQuickExport3mf={handleExport3mf}
+        isExporting={isExporting}
+        sidebarCollapsed={dockCollapsed}
+        onToggleSidebar={() => setDockCollapsed((prev) => !prev)}
+      />}
           collapsed={dockCollapsed}
           activeTab={activeTab}
           onChangeTab={setActiveTab}

@@ -43,6 +43,7 @@ import {
 export type { PresetType, AnglePatternType };
 
 interface ControlDockProps {
+  headerContent?: React.ReactNode;
   config: GridConfig;
   cells: CellData[];
   metrics: GridDerivedMetrics;
@@ -76,6 +77,7 @@ interface ControlDockProps {
 }
 
 export const ControlDock: React.FC<ControlDockProps> = ({
+  headerContent,
   config,
   cells,
   metrics,
@@ -209,6 +211,7 @@ export const ControlDock: React.FC<ControlDockProps> = ({
           isSidebarCollapsed ? 'translate-x-full' : 'translate-x-0'
         }`}
       >
+        {headerContent}
         {/* Sidebar Header */}
         <div className="flex items-center justify-between px-4 py-3 bg-slate-950/80 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-2">

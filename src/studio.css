@@ -299,3 +299,123 @@
 .panel-catalogue [role=tab][aria-selected=true],.panel-catalogue [role=tab][aria-selected=true] *{background:var(--accent-soft)!important;color:var(--accent)!important}
 .panel-catalogue [aria-label="Panel systems"]>button>span:nth-child(2)>span:nth-child(2){font-size:15px;line-height:21px;font-weight:650}
 .tool-panels aside button[class*="bg-amber-"],.tool-panels aside button[class*="bg-cyan-"]{background:var(--accent-soft)!important;color:var(--accent)!important}
+
+/* One application bar and one workbench row. The individual tools own only sidebar and canvas controls. */
+.studio-header{height:56px;gap:24px;padding:0 20px}
+.studio-toolbar{height:64px;justify-content:flex-start;gap:14px;padding:0 20px}
+.studio-config-toggle{margin-left:6px;order:0}
+.studio-actions{margin-left:auto}
+.studio-config-menu{position:relative;z-index:65}
+.studio-config-menu summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:36px;padding:0 13px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:600 13px/20px Inter,system-ui,sans-serif;cursor:pointer}
+.studio-config-menu summary::-webkit-details-marker{display:none}
+.studio-config-menu-items{position:absolute;right:0;top:calc(100% + 6px);width:170px;padding:5px;border:1px solid var(--line);border-radius:8px;background:#fff;box-shadow:0 2px 8px #00000012}
+.studio-actions .studio-config-menu-items button{width:100%;height:auto;justify-content:flex-start;padding:9px 10px;border:0;background:#fff;color:var(--ink)}
+.studio-actions .studio-config-menu-items button:hover{background:#f3f5f2}
+.studio-actions button.primary:disabled{background:#91afa7;border-color:#91afa7;color:#fff}
+.studio-sidebar-header{height:44px;background:#fff;z-index:45}
+
+/* Map location tools are the first settings section, with the canvas starting directly below the workbench row. */
+.tool-map>div>header{position:absolute;left:0;top:44px;width:350px;z-index:40;max-height:min(350px,60%);overflow-y:auto;border-right:1px solid var(--line);border-bottom:1px solid var(--line)!important}
+.tool-map>div>header>div:first-child{height:auto;min-height:64px;padding:12px 16px!important}
+.tool-map>div>header>div:first-child>div:first-child{width:100%}
+.tool-map>div>header>div:first-child a,.tool-map>div>header>div:first-child>div:last-child{display:none!important}
+.tool-map>div>header nav[aria-label="Featured cities"]{display:none!important}
+.tool-map>div>header div:has(> select[aria-label="Featured city presets"]){display:flex!important;width:100%}
+.tool-map>div>header select[aria-label="Featured city presets"]{height:36px;width:100%;font-size:13px}
+.tool-map .studio-map-search-row{padding:10px 16px 16px;display:block}
+.tool-map .studio-map-search-row form{display:flex;flex-wrap:wrap;width:100%;max-width:none;gap:8px}
+.tool-map .studio-map-search-row form>div{flex:1 1 100%;min-width:0}
+.tool-map .studio-map-search-row form input{height:38px;font-size:13px}
+.tool-map .studio-map-search-row form>button{flex:1 1 auto;height:36px}
+.tool-map .studio-map-position{display:block;width:100%;margin-top:12px}
+.tool-map .studio-nudge-controls{display:flex;flex-wrap:wrap;width:100%;gap:8px}
+.tool-map .studio-nudge-controls>span{width:100%;font-size:13px;color:var(--ink)}
+.tool-map .studio-nudge-controls>div{flex:1;justify-content:space-between}
+.tool-map .studio-nudge-controls>div button{flex:1;justify-content:center;height:32px}
+.tool-map .studio-nudge-step{width:100%}.tool-map .studio-nudge-step select{width:100%;height:34px}
+.tool-map>div>div.relative.flex.flex-1 aside{padding-top:350px;min-height:0}
+.tool-map.sidebar-closed>div>header{display:none!important}
+.studio-map-camera{position:absolute;right:16px;bottom:16px;z-index:20;display:flex;gap:2px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:8px}
+.studio-map-camera button{padding:7px 10px;border:0;border-radius:5px;background:#fff;color:var(--ink);font:600 12px Inter,system-ui,sans-serif}
+.studio-map-camera button:hover{background:var(--accent-soft);color:var(--accent)}
+.tool-map main .pointer-events-none.absolute{top:auto;bottom:18px;left:16px;color:#fff!important}
+.tool-map main .pointer-events-none.absolute span{color:#fff!important}
+
+/* ChromaLayer's native header is redundant; its 3D/2D controls remain in the viewport. */
+.tool-relief>div>header{display:none!important}
+.tool-relief main>div:nth-child(1),.tool-relief main>div:nth-child(3){top:86px}
+.tool-relief main>div:nth-child(2){height:100%}
+.tool-relief .studio-preview-toolbar{left:auto;right:16px;transform:none}
+.tool-relief .studio-explode{max-width:160px}
+.tool-relief .studio-preview-dimensions{color:var(--muted);font-size:12px}
+
+/* The panel system commands are part of the settings column, not full-width bars. */
+.tool-panels:not(:has(.panel-catalogue))>div>header{left:0!important;right:auto!important;top:44px!important;width:350px;z-index:40}
+.panel-workbench-controls{padding:14px 16px;background:#fff;border-right:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--ink)}
+.panel-workbench-system{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.panel-workbench-system strong{display:block;font-size:15px;line-height:20px}
+.panel-workbench-eyebrow{display:block;font-size:10px;letter-spacing:.11em;font-weight:700;color:var(--muted)}
+.panel-workbench-system button,.panel-workbench-row button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:6px;padding:7px 9px;font:600 12px/18px Inter,system-ui,sans-serif;white-space:nowrap}
+.panel-workbench-system button:hover,.panel-workbench-row button:hover{background:#f4f6f3}
+.panel-workbench-row{display:flex;gap:4px;margin:8px 0;flex-wrap:wrap}
+.panel-workbench-row button.selected{background:var(--accent-soft);color:var(--accent);border-color:#a9c5b7}
+.panel-workbench-commands button{display:inline-flex;align-items:center;gap:5px}
+.panel-workbench-commands button:disabled{opacity:.45}
+.panel-workbench-status{font:500 11px/17px Inter,system-ui,sans-serif;color:var(--muted);margin-top:11px}
+.panel-workbench-status summary{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel-workbench-status div{padding-top:8px;line-height:1.5}
+.tool-panels:not(:has(.panel-catalogue)) aside{padding-top:224px}
+.tool-panels:not(:has(.panel-catalogue)) aside>div:first-child,.tool-panels:not(:has(.panel-catalogue)) aside>div:nth-child(2){display:none!important}
+.tool-panels:not(:has(.panel-catalogue)) .cursor-crosshair .studio-view-menu{top:16px;right:16px}
+.tool-panels:not(:has(.panel-catalogue)) .cursor-crosshair>div.absolute.top-20{top:76px}
+.tool-panels.sidebar-closed>div>header{display:none!important}
+.studio-shell:has(.panel-catalogue) .studio-toolbar{display:none}
+
+@media(max-width:900px){
+ .tool-map>div>header,.tool-panels:not(:has(.panel-catalogue))>div>header{width:min(350px,42vw)}
+ .tool-map>div>div.relative.flex.flex-1 aside{padding-top:350px}
+ .tool-relief .studio-preview-toolbar{right:10px}
+}
+@media(max-width:760px){
+ .studio-header{height:52px;padding:0 12px}.studio-toolbar{height:60px;padding:0 12px;gap:7px}
+ .studio-actions{gap:5px}.studio-config-menu summary{min-height:32px;padding:0 7px;font-size:11px}
+ .studio-config-menu summary span{display:none}
+ .studio-actions .studio-config-menu-items button{width:100%}
+ .tool-map:not(.sidebar-closed)>div>header{display:block!important;left:0;top:44px;width:100%;max-height:300px}
+ .tool-map:not(.sidebar-closed)>div>div.relative.flex.flex-1 aside{padding-top:300px}
+ .tool-panels:not(.sidebar-closed):not(:has(.panel-catalogue))>div>header{display:block!important;width:100%;top:44px!important}
+ .tool-panels:not(.sidebar-closed):not(:has(.panel-catalogue)) aside{padding-top:224px}
+ .tool-panels:not(.sidebar-closed):not(:has(.panel-catalogue)) .panel-workbench-controls{border-right:0}
+ .tool-relief .studio-preview-toolbar{left:8px;right:8px;transform:none}
+ .studio-map-camera{right:8px;bottom:8px}
+}
+/* Sidebar sections scroll as a single column; the moved controls are ordinary content. */
+.tool-map>div>div.relative.flex.flex-1 aside{padding-top:44px;overflow-y:auto;overscroll-behavior:contain}
+.tool-map>div>div.relative.flex.flex-1 aside>header{position:static;width:100%;max-height:none;overflow:visible;flex:none;z-index:auto;border-right:0}
+.tool-map aside>header>div:first-child{height:auto;min-height:64px;padding:12px 16px!important}
+.tool-map aside>header>div:first-child>div:first-child{width:100%}
+.tool-map aside>header>div:first-child a,.tool-map aside>header>div:first-child>div:last-child{display:none!important}
+.tool-map aside>header nav[aria-label="Featured cities"]{display:none!important}
+.tool-map aside>header div:has(> select[aria-label="Featured city presets"]){display:flex!important;width:100%}
+.tool-map aside>header select[aria-label="Featured city presets"]{height:36px;width:100%;font-size:13px}
+.tool-map aside .studio-map-search-row{padding:10px 16px 16px;display:block}
+.tool-map aside .studio-map-search-row form{display:flex;flex-wrap:wrap;width:100%;max-width:none;gap:8px}
+.tool-map aside .studio-map-search-row form>div{flex:1 1 100%;min-width:0}
+.tool-map aside .studio-map-search-row form input{height:38px;font-size:13px}
+.tool-map aside .studio-map-search-row form>button{flex:1 1 auto;height:36px}
+.tool-map aside .studio-map-position{display:block;width:100%;margin-top:12px}
+.tool-map aside .studio-nudge-controls{display:flex;flex-wrap:wrap;width:100%;gap:8px}
+.tool-map aside .studio-nudge-controls>span{width:100%;font-size:13px;color:var(--ink)}
+.tool-map aside .studio-nudge-controls>div{flex:1;justify-content:space-between}
+.tool-map aside .studio-nudge-controls>div button{flex:1;justify-content:center;height:32px}
+.tool-map aside .studio-nudge-step{width:100%}.tool-map aside .studio-nudge-step select{width:100%;height:34px}
+.tool-map aside>div.flex-1.overflow-y-auto{overflow:visible;flex:none}
+.tool-map.sidebar-closed aside{display:none!important}
+.tool-panels:not(:has(.panel-catalogue)) aside{padding-top:44px;overflow-y:auto;overscroll-behavior:contain}
+.tool-panels:not(:has(.panel-catalogue)) aside>.panel-workbench-controls{flex:none}
+.tool-panels:not(:has(.panel-catalogue)) aside>div:nth-child(2),.tool-panels:not(:has(.panel-catalogue)) aside>div:nth-child(3){display:none!important}
+.tool-panels:not(:has(.panel-catalogue)) aside>div.flex-1.overflow-y-auto{overflow:visible;flex:none}
+@media(max-width:760px){
+ .tool-map:not(.sidebar-closed)>div>div.relative.flex.flex-1 aside{padding-top:44px}
+ .tool-panels:not(.sidebar-closed):not(:has(.panel-catalogue)) aside{padding-top:44px}
+}
