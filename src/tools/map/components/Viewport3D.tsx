@@ -26,6 +26,7 @@ interface Viewport3DProps {
   layers: LayerStyleConfig;
   frame: FrameConfig;
   onStatsChange: (stats: ModelStats) => void;
+  onSelectLayer?: (layer: 'buildings' | 'roads' | 'water' | 'parks' | 'base') => void;
 }
 
 const _camTargetPos = new THREE.Vector3();
@@ -90,7 +91,7 @@ function applyExplodeOffsets(asm: MapSceneAssembly, e: number, frameMode: Explod
 }
 
 export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(function Viewport3D(
-  { mapData, dimensions, layers, frame, onStatsChange },
+  { mapData, dimensions, layers, frame, onStatsChange, onSelectLayer },
   ref,
 ) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -130,6 +131,8 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(function
   const maxAnisoRef = useRef<number>(4);
   const onStatsChangeRef = useRef(onStatsChange);
   onStatsChangeRef.current = onStatsChange;
+  const onSelectLayerRef = useRef(onSelectLayer);
+  onSelectLayerRef.current = onSelectLayer;
 
   useImperativeHandle(ref, () => ({
     setCameraPreset(preset: CameraPreset) {
@@ -391,6 +394,27 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(function
     controls.addEventListener('start', handleControlsStart);
     controls.addEventListener('change', handleControlsChange);
 
+    const pointerStart = { x: 0, y: 0 };
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const onPointerDown = (event: PointerEvent) => { pointerStart.x = event.clientX; pointerStart.y = event.clientY; };
+    const onPointerUp = (event: PointerEvent) => {
+      if (Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 5) return;
+      const asm = assemblyRef.current;
+      if (!asm || !onSelectLayerRef.current) return;
+      const rect = canvas.getBoundingClientRect();
+      pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      const clickable = ['buildings', 'roads', 'water', 'parks', 'base'] as const;
+      const hits = raycaster.intersectObjects(clickable.map(key => asm.groups[key]), true);
+      for (const hit of hits) {
+        const group = clickable.find(key => { let current: THREE.Object3D | null = hit.object; while (current) { if (current === asm.groups[key]) return true; current = current.parent; } return false; });
+        if (group) { onSelectLayerRef.current(group); return; }
+      }
+    };
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointerup', onPointerUp);
+
     const resizeObserver = new ResizeObserver(() => {
       const w = container.clientWidth || 1280;
       const h = container.clientHeight || 720;
@@ -413,6 +437,8 @@ export const Viewport3D = forwardRef<Viewport3DHandle, Viewport3DProps>(function
       resizeObserver.disconnect();
       controls.removeEventListener('start', handleControlsStart);
       controls.removeEventListener('change', handleControlsChange);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
       canvas.removeEventListener('webglcontextlost', handleLost);
       canvas.removeEventListener('webglcontextrestored', handleRestored);

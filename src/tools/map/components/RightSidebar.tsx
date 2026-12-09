@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { computePrintReadiness } from '../lib/export3mf';
+import { PRINT_PALETTES, planPrintPalette } from '../lib/printPlanning';
 import { formatCoordinatesLabel } from '../lib/geo';
 import {
   BUILDING_SWATCHES,
@@ -55,6 +56,9 @@ interface RightSidebarProps {
   isLoading: boolean;
   dimensions: DimensionsConfig;
   onChangeDimensions: (patch: Partial<DimensionsConfig>) => void;
+  onSetPrintSize: (widthMm: number, heightMm: number, coverageMeters?: number) => void;
+  selectedLayer: 'buildings' | 'roads' | 'water' | 'parks' | 'base' | null;
+  onClearSelectedLayer: () => void;
   onMatchRatio: () => void;
   onApplyCoverageSpan: (spanMeters: number) => void;
   layers: LayerStyleConfig;
@@ -86,6 +90,9 @@ export function RightSidebar({
   isLoading,
   dimensions,
   onChangeDimensions,
+  onSetPrintSize,
+  selectedLayer,
+  onClearSelectedLayer,
   onMatchRatio,
   onApplyCoverageSpan,
   layers,
@@ -109,6 +116,11 @@ export function RightSidebar({
 }: RightSidebarProps) {
   const [pendingSpan, setPendingSpan] = useState(dimensions.coverageMeters);
   const [showPalettePreview, setShowPalettePreview] = useState(false);
+  const [settingsSearch, setSettingsSearch] = useState('');
+  const [printer, setPrinter] = useState<'A1' | 'P2S'>('P2S');
+  const [filamentBudget, setFilamentBudget] = useState(4);
+  const [paletteId, setPaletteId] = useState<(typeof PRINT_PALETTES)[number]['id']>('norholm');
+  const [lockScale, setLockScale] = useState(false);
 
   useEffect(() => {
     setPendingSpan(dimensions.coverageMeters);
@@ -145,6 +157,31 @@ export function RightSidebar({
   const reducedFrame: FrameConfig = { ...frame, frameColorHex: layers.buildingColor, backPlateColorHex: layers.buildingColor, nameplate: { ...frame.nameplate, textColor: layers.buildingColor } };
   const reducedReadiness = computePrintReadiness(dimensions, reducedLayers, reducedFrame, includeFrameSeparatePlate3mf, stats, print3mfOptions);
   const coordFormatted = formatCoordinatesLabel(location.lat, location.lng);
+  const palette = PRINT_PALETTES.find(p => p.id === paletteId)!;
+  const planned = planPrintPalette(palette, filamentBudget, layers, frame);
+  const plannedReadiness = computePrintReadiness(dimensions, planned.layers, planned.frame, includeFrameSeparatePlate3mf, stats, print3mfOptions);
+  const mapScale = Math.round(dimensions.coverageMeters * 1000 / dimensions.widthMm);
+  const safeBedMm = 245; // 256 mm bed, with at least 5.5 mm per side for placement.
+  const fitFactor = Math.min(1, safeBedMm / Math.max(readiness.tileWidthMm, readiness.tileHeightMm));
+  const settingsIndex: Array<{ label: string; tab: DockTab; anchor: string; keywords: string }> = [
+    {label:'Map shape',tab:'format',anchor:'shape',keywords:'rectangle circle hexagon radius'},
+    {label:'Map size and scale',tab:'format',anchor:'size',keywords:'width height coverage printer'},
+    {label:'Terrain and buildings',tab:'format',anchor:'terrain',keywords:'relief height thickness'},
+    {label:'Print geometry',tab:'format',anchor:'guards',keywords:'nozzle snap minimum road simplify'},
+    {label:'Buildings and colors',tab:'layers',anchor:'buildings',keywords:'architecture filament'},
+    {label:'Roads and colors',tab:'layers',anchor:'roads',keywords:'streets paths'},
+    {label:'Water and colors',tab:'layers',anchor:'water',keywords:'river lake sea'},
+    {label:'Parks and nature',tab:'layers',anchor:'parks',keywords:'greenery land cover'},
+    {label:'Elevation colors',tab:'layers',anchor:'contours',keywords:'contours height bands terrain palette'},
+    {label:'Frame and nameplate',tab:'frame',anchor:'frame',keywords:'border label text'},
+    {label:'3MF and print',tab:'export',anchor:'export',keywords:'download plate filament'},
+  ];
+  const searchResults = settingsSearch.trim() ? settingsIndex.filter(item => `${item.label} ${item.keywords}`.toLowerCase().includes(settingsSearch.trim().toLowerCase())) : [];
+  const goToSetting = (tab: DockTab, anchor: string) => {
+    onChangeTab(tab);
+    setSettingsSearch('');
+    window.setTimeout(() => { const target = document.querySelector(`[data-map-anchor="${anchor}"]`); const disclosure = target?.closest('details'); if (disclosure) disclosure.open = true; target?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 50);
+  };
 
   const updateRestFoot = (patch: Partial<RestFootConfig>) => {
     onChangeFrame({ restFoot: { ...frame.restFoot, ...patch } });
@@ -221,6 +258,42 @@ export function RightSidebar({
       className="relative z-10 flex h-full w-[372px] max-w-[92vw] shrink-0 flex-col border-l border-[#454c59] bg-[#313640]"
     >
       {locationControls}
+      <div className="map-settings-search">
+        <label htmlFor="map-settings-query">Find a setting</label>
+        <input id="map-settings-query" type="search" placeholder="Search size, colors, frame…" value={settingsSearch} onChange={event => setSettingsSearch(event.target.value)} />
+        {settingsSearch && <div className="map-settings-results" role="list" aria-label="Matching settings">
+          {searchResults.length ? searchResults.map(item => <button type="button" role="listitem" key={item.label} onClick={() => goToSetting(item.tab, item.anchor)}>{item.label}<small>{item.tab === 'format' ? 'Shape' : item.tab}</small></button>) : <span>No matching settings</span>}
+        </div>}
+      </div>
+      <details className="map-print-planner">
+        <summary>Print planning <span>{readiness.filaments.length} colors · {readiness.tileWidthMm} × {readiness.tileHeightMm} mm per plate</span></summary>
+        <div className="map-planner-body">
+          <div className="map-planner-row"><label>Printer<select value={printer} onChange={event => setPrinter(event.target.value as 'A1' | 'P2S')}><option>A1</option><option>P2S</option></select></label><span>256 × 256 mm bed</span></div>
+          <div className="map-planner-row"><label>Map width (mm)<input type="number" min="100" max="1000" value={dimensions.widthMm} onChange={event => { const width = Number(event.target.value); if (width >= 100 && width <= 1000) onSetPrintSize(width, dimensions.aspectLocked ? Math.round(dimensions.heightMm * width / dimensions.widthMm) : dimensions.heightMm, lockScale ? Math.round(dimensions.coverageMeters * width / dimensions.widthMm) : undefined); }}/></label><label>Map height (mm)<input type="number" min="100" max="1000" value={dimensions.heightMm} onChange={event => { const height = Number(event.target.value); if (height >= 100 && height <= 1000) onSetPrintSize(dimensions.widthMm, height, undefined); }}/></label></div>
+          <label className="map-planner-check"><input type="checkbox" checked={lockScale} onChange={event => setLockScale(event.target.checked)}/> Keep scale when width changes</label>
+          <p>Approximate scale 1:{mapScale.toLocaleString()} · {dimensions.coverageMeters.toLocaleString()} m across</p>
+          <p className={fitFactor < 1 ? 'map-print-warning' : ''}>{fitFactor < 1 ? `Exceeds ${printer} safe area (${safeBedMm} × ${safeBedMm} mm) per plate.` : `Fits the ${printer} safe area (${safeBedMm} × ${safeBedMm} mm) per plate.`}</p>
+          {fitFactor < 1 && <button type="button" className="map-secondary-button" onClick={() => onSetPrintSize(Math.max(100, Math.floor(dimensions.widthMm * fitFactor)), Math.max(100, Math.floor(dimensions.heightMm * fitFactor)), lockScale ? Math.round(dimensions.coverageMeters * fitFactor) : undefined)}>Fit to {printer} bed</button>}
+          <div className="map-planner-row"><label>Available filaments<select value={filamentBudget} onChange={event => setFilamentBudget(Number(event.target.value))}>{[1,2,3,4].map(n => <option key={n} value={n}>{n}</option>)}</select></label><span>{readiness.filaments.length} currently required</span></div>
+          <label>Suggested palette<select value={paletteId} onChange={event => setPaletteId(event.target.value as typeof paletteId)}>{PRINT_PALETTES.map(p => <option key={p.id} value={p.id}>{p.name} · {p.description}</option>)}</select></label>
+          <div className="map-palette-preview">{[...new Set([planned.layers.baseColor, planned.layers.buildingColor, planned.layers.roadColor, planned.layers.waterColor])].map(color => <span key={color} style={{background:color}} title={color}/>)}</div>
+          <p>Proposed: {plannedReadiness.filaments.length} filament{plannedReadiness.filaments.length === 1 ? '' : 's'} across all exported parts. Elevation bands become a single base color.</p>
+          <button type="button" className="map-secondary-button" onClick={() => { onChangeLayers(planned.layers); onChangeFrame(planned.frame); }}>Apply palette</button>
+          {plannedReadiness.filaments.length > filamentBudget && <p className="map-print-warning">The current frame or separate parts still add colors. Check Export before printing.</p>}
+        </div>
+      </details>
+      {selectedLayer && <div className="map-selected-layer" role="region" aria-label={`${selectedLayer} color`}>
+        <div><strong>{selectedLayer === 'parks' ? 'Nature' : selectedLayer.charAt(0).toUpperCase() + selectedLayer.slice(1)}</strong><button type="button" onClick={onClearSelectedLayer} aria-label="Close selected layer">×</button></div>
+        <p>Selected in the 3D preview. Change this layer’s color.</p>
+        <label>Color <input type="color" value={selectedLayer === 'base' ? layers.baseColor : selectedLayer === 'buildings' ? layers.buildingColor : selectedLayer === 'roads' ? layers.roadColor : selectedLayer === 'water' ? layers.waterColor : layers.parksColor} onChange={event => {
+          const value = event.target.value;
+          if (selectedLayer === 'base') onChangeLayers({baseColor:value});
+          if (selectedLayer === 'buildings') onChangeLayers({buildingColor:value});
+          if (selectedLayer === 'roads') onChangeLayers({roadColor:value,roadsColored:true});
+          if (selectedLayer === 'water') onChangeLayers({waterColor:value,waterColored:true});
+          if (selectedLayer === 'parks') onChangeLayers({parksColor:value,parksColored:true});
+        }}/></label>
+      </div>}
       {/* Persistent Model Spec & Explode Strip */}
       <div className="shrink-0 border-b border-[#454c59] bg-[#2d323b] px-4 py-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs text-zinc-300">
@@ -300,7 +373,7 @@ export function RightSidebar({
         {activeTab === 'format' && (
           <div className="space-y-4">
             {/* Section 1: Map & Frame Shape */}
-            <section className="space-y-2">
+            <section className="space-y-2" data-map-anchor="shape">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-zinc-100">Map &amp; Frame Shape</span>
                 {dimensions.mapShape === 'rounded-square' && (
@@ -358,7 +431,7 @@ export function RightSidebar({
             </section>
 
             {/* Section 2: Physical Footprint, Presets & Aspect Lock */}
-            <section className="space-y-2.5 border-t border-[#434a56] pt-3.5">
+            <section className="space-y-2.5 border-t border-[#434a56] pt-3.5" data-map-anchor="size">
               <div className="flex items-center justify-between gap-1.5">
                 <span className="text-xs font-semibold text-zinc-100">Map size</span>
                 {dimensions.mapShape !== 'circle' && dimensions.mapShape !== 'hexagon' ? (
@@ -511,7 +584,7 @@ export function RightSidebar({
             </section>
 
             {/* Section 3: Coverage Span & Terrain Elevation */}
-            <section className="space-y-3 border-t border-[#434a56] pt-3.5">
+            <section className="space-y-3 border-t border-[#434a56] pt-3.5" data-map-anchor="terrain">
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-zinc-100">Map Area Span</span>
@@ -724,8 +797,10 @@ export function RightSidebar({
               </div>
             </section>
 
-            {/* Section 4: Nozzle & Print Geometry Guards */}
-            <section className="space-y-2 border-t border-[#434a56] pt-3.5 text-xs">
+            {/* Less-used safeguards remain searchable without crowding the default view. */}
+            <details className="map-advanced-settings">
+              <summary>Advanced print geometry</summary>
+            <section className="space-y-2 border-t border-[#434a56] pt-3.5 text-xs" data-map-anchor="guards">
               <span className="block text-xs font-semibold text-zinc-100">
                 Print Geometry Guards
               </span>
@@ -796,6 +871,7 @@ export function RightSidebar({
                 </div>
               </div>
             </section>
+            </details>
           </div>
         )}
 
@@ -803,7 +879,7 @@ export function RightSidebar({
         {activeTab === 'layers' && (
           <div className="space-y-3.5">
             {/* 1. Buildings */}
-            <section className="space-y-2">
+            <section className="space-y-2" data-map-anchor="buildings">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-zinc-100">Buildings</span>
                 <button
@@ -852,7 +928,7 @@ export function RightSidebar({
             </section>
 
             {/* 2. Roads */}
-            <section className="space-y-2 border-t border-[#434a56] pt-3">
+            <section className="space-y-2 border-t border-[#434a56] pt-3" data-map-anchor="roads">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-zinc-100">Roads</span>
                 <div className="flex items-center gap-1.5">
@@ -922,7 +998,7 @@ export function RightSidebar({
             </section>
 
             {/* 3. Water */}
-            <section className="space-y-2 border-t border-[#434a56] pt-3">
+            <section className="space-y-2 border-t border-[#434a56] pt-3" data-map-anchor="water">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-zinc-100">Water</span>
                 <div className="flex items-center gap-1.5">
@@ -987,7 +1063,7 @@ export function RightSidebar({
             </section>
 
             {/* 4. Parks */}
-            <section className="space-y-2 border-t border-[#434a56] pt-3">
+            <section className="space-y-2 border-t border-[#434a56] pt-3" data-map-anchor="parks">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-zinc-100">Parks &amp; Nature</span>
                 <div className="flex items-center gap-1.5">
@@ -1051,8 +1127,10 @@ export function RightSidebar({
               </div>
             </section>
 
+            <details className="map-advanced-settings">
+              <summary>Advanced terrain colors</summary>
             {/* 5. Topographic Elevation Bands */}
-            <section className="space-y-2 border-t border-[#434a56] pt-3">
+            <section className="space-y-2 border-t border-[#434a56] pt-3" data-map-anchor="contours">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-zinc-100">Elevation Bands</span>
                 <button
@@ -1181,6 +1259,7 @@ export function RightSidebar({
                 </label>
               </div>
             </section>
+            </details>
           </div>
         )}
 
@@ -1188,7 +1267,7 @@ export function RightSidebar({
         {activeTab === 'frame' && (
           <div className="space-y-4">
             {/* Section 1: Front Frame */}
-            <section className="space-y-2.5">
+            <section className="space-y-2.5" data-map-anchor="frame">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-zinc-100">Front Frame</span>
                 {frameDisabledBySize ? (
@@ -2029,7 +2108,7 @@ export function RightSidebar({
         {activeTab === 'export' && (
           <div className="space-y-4">
             {/* Section 1: Tile Split & Fast Print */}
-            <section className="space-y-2.5">
+            <section className="space-y-2.5" data-map-anchor="export">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-zinc-100">Plate Layout &amp; Speed</span>
                 <button

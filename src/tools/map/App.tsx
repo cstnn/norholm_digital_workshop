@@ -4,11 +4,12 @@
  */
 
 import { STUDIO_COMMAND_EVENT, STUDIO_EXPORT_STATE_EVENT, type StudioCommand } from '../../studioCommands';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Map as MapIcon, Box } from 'lucide-react';
 import { RightSidebar } from './components/RightSidebar';
 import { TopBar } from './components/TopBar';
 import { Viewport3D, type Viewport3DHandle } from './components/Viewport3D';
+const MapPicker = lazy(() => import('./components/MapPicker').then(module => ({ default: module.MapPicker })));
 import {
   DEFAULT_DIMENSIONS,
   DEFAULT_FRAME,
@@ -150,14 +151,16 @@ export default function App() {
   const [stats, setStats] = useState<ModelStats | null>(null);
 
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [stage, setStage] = useState<'map' | 'model'>('model');
+  const [selectedLayer, setSelectedLayer] = useState<'buildings' | 'roads' | 'water' | 'parks' | 'base' | null>(null);
   const [activeTab, setActiveTab] = useState<DockTab>('format');
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const exportStatus = isExporting ? 'exporting' : isLoading ? 'preparing' : 'ready';
-  useEffect(() => { window.dispatchEvent(new CustomEvent(STUDIO_EXPORT_STATE_EVENT, { detail: { tool: 'map', status: exportStatus } })); }, [exportStatus]);
+  const exportStatus = isExporting ? 'exporting' : isLoading ? 'preparing' : stage === 'map' ? 'blocked' : 'ready';
+  useEffect(() => { window.dispatchEvent(new CustomEvent(STUDIO_EXPORT_STATE_EVENT, { detail: { tool: 'map', status: exportStatus, reason: stage === 'map' ? 'Open 3D preview to export' : undefined } })); }, [exportStatus, stage]);
 
   const frameDisabledBySize =
     Math.max(
@@ -488,6 +491,13 @@ export default function App() {
     ],
   );
 
+  const handlePickLocation = useCallback((center: {lat: number; lng: number}) => {
+    const query = `${center.lat.toFixed(5)}, ${center.lng.toFixed(5)}`;
+    const effectiveH = dimensions.mapShape === 'circle' || dimensions.mapShape === 'hexagon' ? dimensions.widthMm : dimensions.heightMm;
+    setStage('model');
+    void loadLiveCoordinates(center.lat, center.lng, query, query, 'coords', dimensions.coverageMeters, dimensions.widthMm, effectiveH, null);
+  }, [dimensions, loadLiveCoordinates]);
+
   const handleChangeDimensions = useCallback(
     (patch: Partial<DimensionsConfig>) => {
       setDimensions((prev) => {
@@ -513,6 +523,18 @@ export default function App() {
     },
     [location.source],
   );
+
+  const handleSetPrintSize = useCallback((widthMm: number, heightMm: number, coverageMeters?: number) => {
+    prevAspectRef.current = heightMm / widthMm;
+    setDimensions(prev => ({ ...prev, presetId: 'custom', widthMm, heightMm, coverageMeters: coverageMeters ?? prev.coverageMeters }));
+    if (location.source === 'sample') {
+      const bounds = computeBoundsMeters(coverageMeters ?? dimensions.coverageMeters, widthMm, heightMm);
+      setMapData(buildSampleChicagoData(bounds.halfWidthMeters, bounds.halfHeightMeters));
+    }
+    if (coverageMeters !== undefined && location.source !== 'sample') {
+      void loadLiveCoordinates(location.lat, location.lng, location.displayName, location.queryText, location.source, coverageMeters, widthMm, heightMm, activePresetId);
+    }
+  }, [location, loadLiveCoordinates, activePresetId, dimensions.coverageMeters]);
 
   const handleMatchRatio = useCallback(() => {
     const aspect = mapData.halfHeightMeters / Math.max(mapData.halfWidthMeters, 1);
@@ -837,6 +859,11 @@ export default function App() {
       {/* Full-bleed Studio Workspace: 3D Viewport + Right Workbench Sidebar */}
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
         <main className="relative flex-1 min-w-0 overflow-hidden">
+          <div className="map-stage-switch" role="group" aria-label="Map view">
+            <button type="button" aria-pressed={stage === 'map'} onClick={() => setStage('map')}><MapIcon size={16}/> Select location</button>
+            <button type="button" aria-pressed={stage === 'model'} onClick={() => setStage('model')}><Box size={16}/> 3D preview</button>
+          </div>
+          {stage === 'map' ? <Suspense fallback={<div className="map-picker" role="status">Loading map…</div>}><MapPicker location={location} dimensions={dimensions} onApply={handlePickLocation} isLoading={isLoading}/></Suspense> : <>
           <div className="studio-map-camera" role="group" aria-label="Camera views">
             {(['iso', 'top', 'angle'] as const).map(preset => <button key={preset} type="button" onClick={() => handleCameraPreset(preset)}>{preset === 'angle' ? 'Low angle' : preset === 'iso' ? 'Iso' : 'Top'}</button>)}
           </div>
@@ -847,6 +874,7 @@ export default function App() {
             layers={layers}
             frame={frame}
             onStatsChange={setStats}
+            onSelectLayer={(layer) => { setActiveTab('layers'); setDockCollapsed(false); setSelectedLayer(layer); }}
           />
 
           {/* Quiet top-left model readout (unboxed text, zero pills, zero pulsing dots) */}
@@ -884,6 +912,7 @@ export default function App() {
               <span>{toastMessage}</span>
             </div>
           )}
+          </>}
         </main>
 
         <RightSidebar
@@ -915,9 +944,12 @@ export default function App() {
           isLoading={isLoading}
           dimensions={dimensions}
           onChangeDimensions={handleChangeDimensions}
+          onSetPrintSize={handleSetPrintSize}
           onMatchRatio={handleMatchRatio}
           onApplyCoverageSpan={handleApplyCoverageSpan}
           layers={layers}
+          selectedLayer={selectedLayer}
+          onClearSelectedLayer={() => setSelectedLayer(null)}
           onChangeLayers={(patch) => setLayers((prev) => ({ ...prev, ...patch }))}
           frame={frame}
           onChangeFrame={(patch) =>
