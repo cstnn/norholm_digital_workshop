@@ -44,6 +44,8 @@ import {
   type Print3mfOptions,
 } from './types/map';
 import { LOCATION_PRESETS } from './types/map';
+import { fitMapToBed } from './lib/bedFit';
+import { geographicalBounds, extentKey } from './lib/mapSizing';
 
 function computeBoundsMeters(coverageMeters: number, widthMm: number, heightMm: number) {
   const aspect = heightMm / Math.max(widthMm, 1);
@@ -148,6 +150,7 @@ export default function App() {
     );
     return buildSampleChicagoData(halfWidthMeters, halfHeightMeters);
   });
+  const requestedExtentRef = useRef(extentKey(location, geographicalBounds(dimensions)));
   const [stats, setStats] = useState<ModelStats | null>(null);
 
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -159,7 +162,9 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const exportStatus = isExporting ? 'exporting' : isLoading ? 'preparing' : stage === 'map' ? 'blocked' : 'ready';
+  const dataMatchesSelection = extentKey(location, geographicalBounds(dimensions)) ===
+    extentKey({ lat: mapData.centerLat, lng: mapData.centerLng }, mapData);
+  const exportStatus = isExporting ? 'exporting' : isLoading || !dataMatchesSelection ? 'preparing' : stage === 'map' ? 'blocked' : 'ready';
   useEffect(() => { window.dispatchEvent(new CustomEvent(STUDIO_EXPORT_STATE_EVENT, { detail: { tool: 'map', status: exportStatus, reason: stage === 'map' ? 'Open 3D preview to export' : undefined } })); }, [exportStatus, stage]);
 
   const frameDisabledBySize =
@@ -237,7 +242,12 @@ export default function App() {
         widthMm,
         heightMm,
       );
-      const cacheKey = `${lat.toFixed(4)}_${lng.toFixed(4)}_${Math.round(halfWidthMeters)}_${Math.round(halfHeightMeters)}`;
+      const cacheKey = extentKey({ lat, lng }, { halfWidthMeters, halfHeightMeters });
+      requestedExtentRef.current = cacheKey;
+      // Publish the requested center immediately so resizing an in-flight selection
+      // refreshes that selection rather than the previously completed location.
+      setLocation({ queryText, displayName, lat, lng, source });
+      setActivePresetId(presetId);
 
       const cached = cacheRef.current.get(cacheKey);
       if (cached) {
@@ -250,6 +260,9 @@ export default function App() {
         }
         setActivePresetId(presetId);
         setMapData(cached);
+        abortRef.current = null;
+        setIsLoading(false);
+        setLoadingMessage('');
         setErrorMessage(null);
         return;
       }
@@ -393,6 +406,7 @@ export default function App() {
 
       if (preset.useSampleOnInit) {
         abortRef.current?.abort();
+        abortRef.current = null;
         const { halfWidthMeters, halfHeightMeters } = computeBoundsMeters(
           nextSpan,
           dimensions.widthMm,
@@ -414,6 +428,7 @@ export default function App() {
         setActivePresetId(preset.id);
         setErrorMessage(null);
         setIsLoading(false);
+        requestedExtentRef.current = extentKey(preset, { halfWidthMeters, halfHeightMeters });
         setMapData(buildSampleChicagoData(halfWidthMeters, halfHeightMeters));
         return;
       }
@@ -500,41 +515,27 @@ export default function App() {
 
   const handleChangeDimensions = useCallback(
     (patch: Partial<DimensionsConfig>) => {
-      setDimensions((prev) => {
-        const next = { ...prev, ...patch };
-        const prevEffectiveH =
-          prev.mapShape === 'circle' || prev.mapShape === 'hexagon' ? prev.widthMm : prev.heightMm;
-        const nextEffectiveH =
-          next.mapShape === 'circle' || next.mapShape === 'hexagon' ? next.widthMm : next.heightMm;
-        // If effective aspect ratio changed on sample mode, re-clip sample cleanly
-        if (
-          (next.widthMm !== prev.widthMm || nextEffectiveH !== prevEffectiveH) &&
-          location.source === 'sample'
-        ) {
-          const { halfWidthMeters, halfHeightMeters } = computeBoundsMeters(
-            next.coverageMeters,
-            next.widthMm,
-            nextEffectiveH,
-          );
-          setMapData(buildSampleChicagoData(halfWidthMeters, halfHeightMeters));
-        }
-        return next;
-      });
+      setDimensions(prev => ({ ...prev, ...patch }));
     },
-    [location.source],
+    [],
   );
 
   const handleSetPrintSize = useCallback((widthMm: number, heightMm: number, coverageMeters?: number) => {
-    prevAspectRef.current = heightMm / widthMm;
-    setDimensions(prev => ({ ...prev, presetId: 'custom', widthMm, heightMm, coverageMeters: coverageMeters ?? prev.coverageMeters }));
-    if (location.source === 'sample') {
-      const bounds = computeBoundsMeters(coverageMeters ?? dimensions.coverageMeters, widthMm, heightMm);
-      setMapData(buildSampleChicagoData(bounds.halfWidthMeters, bounds.halfHeightMeters));
+    setDimensions(prev => ({
+      ...prev, presetId: 'custom', widthMm,
+      heightMm: prev.mapShape === 'circle' || prev.mapShape === 'hexagon' ? widthMm : heightMm,
+      coverageMeters: coverageMeters ?? prev.coverageMeters,
+    }));
+  }, []);
+
+  const handleFitToBed = useCallback((safeBedMm: number, lockScale: boolean) => {
+    const size = fitMapToBed(dimensions, layers, frame, mapData, safeBedMm, lockScale);
+    if (!size) {
+      showToast('Cannot fit at the minimum map size. Increase tile splitting or reduce the frame.');
+      return;
     }
-    if (coverageMeters !== undefined && location.source !== 'sample') {
-      void loadLiveCoordinates(location.lat, location.lng, location.displayName, location.queryText, location.source, coverageMeters, widthMm, heightMm, activePresetId);
-    }
-  }, [location, loadLiveCoordinates, activePresetId, dimensions.coverageMeters]);
+    handleSetPrintSize(size.widthMm, size.heightMm, size.coverageMeters);
+  }, [dimensions, layers, frame, mapData, showToast, handleSetPrintSize]);
 
   const handleMatchRatio = useCallback(() => {
     const aspect = mapData.halfHeightMeters / Math.max(mapData.halfWidthMeters, 1);
@@ -556,88 +557,30 @@ export default function App() {
   const handleApplyCoverageSpan = useCallback(
     (spanMeters: number) => {
       setDimensions((prev) => ({ ...prev, coverageMeters: spanMeters }));
-      const effectiveH =
-        dimensions.mapShape === 'circle' || dimensions.mapShape === 'hexagon'
-          ? dimensions.widthMm
-          : dimensions.heightMm;
-      const { halfWidthMeters, halfHeightMeters } = computeBoundsMeters(
-        spanMeters,
-        dimensions.widthMm,
-        effectiveH,
-      );
-      if (location.source === 'sample') {
-        setMapData(buildSampleChicagoData(halfWidthMeters, halfHeightMeters));
-        return;
-      }
-      void loadLiveCoordinates(
-        location.lat,
-        location.lng,
-        location.displayName,
-        location.queryText,
-        location.source,
-        spanMeters,
-        dimensions.widthMm,
-        effectiveH,
-        activePresetId,
-      );
     },
-    [
-      activePresetId,
-      dimensions.heightMm,
-      dimensions.mapShape,
-      dimensions.widthMm,
-      loadLiveCoordinates,
-      location.displayName,
-      location.lat,
-      location.lng,
-      location.queryText,
-      location.source,
-    ],
+    [],
   );
 
-  // Re-fetch live OSM geometry if effective aspect ratio changes substantially on live data
-  const initialEffectiveH =
-    dimensions.mapShape === 'circle' || dimensions.mapShape === 'hexagon'
-      ? dimensions.widthMm
-      : dimensions.heightMm;
-  const prevAspectRef = useRef(initialEffectiveH / Math.max(dimensions.widthMm, 1));
+  // One owner for size/coverage refreshes, shared by every dimension control.
+  // Compare actual extents, not a thresholded aspect or raw physical dimensions.
   useEffect(() => {
-    const effectiveH =
-      dimensions.mapShape === 'circle' || dimensions.mapShape === 'hexagon'
-        ? dimensions.widthMm
-        : dimensions.heightMm;
-    const nextAspect = effectiveH / Math.max(dimensions.widthMm, 1);
-    if (Math.abs(nextAspect - prevAspectRef.current) > 0.03) {
-      prevAspectRef.current = nextAspect;
-      if (location.source !== 'sample') {
-        void loadLiveCoordinates(
-          location.lat,
-          location.lng,
-          location.displayName,
-          location.queryText,
-          location.source,
-          dimensions.coverageMeters,
-          dimensions.widthMm,
-          effectiveH,
-          activePresetId,
-        );
-      }
+    const bounds = geographicalBounds(dimensions);
+    const key = extentKey(location, bounds);
+    if (key === requestedExtentRef.current) return;
+    requestedExtentRef.current = key;
+    if (location.source === 'sample') {
+      setMapData(buildSampleChicagoData(bounds.halfWidthMeters, bounds.halfHeightMeters));
+    } else {
+      const effectiveH = dimensions.mapShape === 'circle' || dimensions.mapShape === 'hexagon'
+        ? dimensions.widthMm : dimensions.heightMm;
+      void loadLiveCoordinates(location.lat, location.lng, location.displayName,
+        location.queryText, location.source, dimensions.coverageMeters,
+        dimensions.widthMm, effectiveH, activePresetId);
     }
-  }, [
-    activePresetId,
-    dimensions.coverageMeters,
-    dimensions.heightMm,
-    dimensions.mapShape,
-    dimensions.widthMm,
-    loadLiveCoordinates,
-    location.displayName,
-    location.lat,
-    location.lng,
-    location.queryText,
-    location.source,
-  ]);
+  }, [dimensions, location, activePresetId, loadLiveCoordinates]);
 
   const handleExportCombinedStl = useCallback(() => {
+    if (isLoading || !dataMatchesSelection) return;
     const asm = viewportRef.current?.getAssembly();
     if (!asm) return;
     setIsExporting(true);
@@ -647,9 +590,10 @@ export default function App() {
     } finally {
       setIsExporting(false);
     }
-  }, [location, showToast]);
+  }, [isLoading, dataMatchesSelection, location, showToast]);
 
   const handleExport3mf = useCallback(async () => {
+    if (isLoading || !dataMatchesSelection) return;
     const asm = viewportRef.current?.getAssembly();
     if (!asm) return;
     setIsExporting(true);
@@ -680,9 +624,10 @@ export default function App() {
     } finally {
       setIsExporting(false);
     }
-  }, [dimensions, frame, frameDisabledBySize, includeFrameSeparatePlate3mf, layers, location, print3mfOptions, showToast]);
+  }, [isLoading, dataMatchesSelection, dimensions, frame, frameDisabledBySize, includeFrameSeparatePlate3mf, layers, location, print3mfOptions, showToast]);
 
   const handleExportMultiPartZip = useCallback(async () => {
+    if (isLoading || !dataMatchesSelection) return;
     const asm = viewportRef.current?.getAssembly();
     if (!asm) return;
     setIsExporting(true);
@@ -697,9 +642,10 @@ export default function App() {
     } finally {
       setIsExporting(false);
     }
-  }, [dimensions, frame, location, showToast]);
+  }, [isLoading, dataMatchesSelection, dimensions, frame, location, showToast]);
 
   const handleExportObj = useCallback(() => {
+    if (isLoading || !dataMatchesSelection) return;
     const asm = viewportRef.current?.getAssembly();
     if (!asm) return;
     setIsExporting(true);
@@ -709,12 +655,13 @@ export default function App() {
     } finally {
       setIsExporting(false);
     }
-  }, [location, showToast]);
+  }, [isLoading, dataMatchesSelection, location, showToast]);
 
   const handleExportPng = useCallback(() => {
+    if (isLoading || !dataMatchesSelection) return;
     exportPngSnapshot(() => viewportRef.current?.capturePng() ?? null, location);
     showToast('Saved high-resolution studio PNG');
-  }, [location, showToast]);
+  }, [isLoading, dataMatchesSelection, location, showToast]);
 
   const handleCameraPreset = useCallback((preset: CameraPreset) => {
     viewportRef.current?.setCameraPreset(preset);
@@ -738,8 +685,8 @@ export default function App() {
             ? imported.dimensions.widthMm
             : imported.dimensions.heightMm;
 
-        // Sync prevAspectRef before state update so aspect useEffect does not trigger a duplicate fetch
-        prevAspectRef.current = effectiveH / Math.max(imported.dimensions.widthMm, 1);
+        // Explicit imports load once; the shared effect sees the same requested extent.
+        requestedExtentRef.current = extentKey(imported.location, geographicalBounds(imported.dimensions));
 
         const autoNpText = imported.location.displayName.toUpperCase();
         nameplateEditedRef.current =
@@ -945,6 +892,7 @@ export default function App() {
           dimensions={dimensions}
           onChangeDimensions={handleChangeDimensions}
           onSetPrintSize={handleSetPrintSize}
+          onFitToBed={handleFitToBed}
           onMatchRatio={handleMatchRatio}
           onApplyCoverageSpan={handleApplyCoverageSpan}
           layers={layers}
@@ -989,7 +937,7 @@ export default function App() {
           onExportMultiPartZip={handleExportMultiPartZip}
           onExportObj={handleExportObj}
           onExportPng={handleExportPng}
-          isExporting={isExporting}
+          isExporting={isExporting || isLoading || !dataMatchesSelection}
         />
       </div>
     </div>

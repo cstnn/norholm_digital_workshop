@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { computePrintReadiness } from '../lib/export3mf';
+import { planAxisResize } from '../lib/mapSizing';
 import { PRINT_PALETTES, planPrintPalette } from '../lib/printPlanning';
 import { formatCoordinatesLabel } from '../lib/geo';
 import {
@@ -56,6 +57,7 @@ interface RightSidebarProps {
   isLoading: boolean;
   dimensions: DimensionsConfig;
   onChangeDimensions: (patch: Partial<DimensionsConfig>) => void;
+  onFitToBed: (safeBedMm: number, lockScale: boolean) => void;
   onSetPrintSize: (widthMm: number, heightMm: number, coverageMeters?: number) => void;
   selectedLayer: 'buildings' | 'roads' | 'water' | 'parks' | 'base' | null;
   onClearSelectedLayer: () => void;
@@ -91,6 +93,7 @@ export function RightSidebar({
   dimensions,
   onChangeDimensions,
   onSetPrintSize,
+  onFitToBed,
   selectedLayer,
   onClearSelectedLayer,
   onMatchRatio,
@@ -221,29 +224,12 @@ export function RightSidebar({
     onChangeDimensions({ orientation: next, widthMm: w, heightMm: h });
   };
 
-  const handleWidthSliderChange = (nextW: number) => {
-    if (dimensions.mapShape === 'circle' || dimensions.mapShape === 'hexagon') {
-      onChangeDimensions({ presetId: 'custom', widthMm: nextW, heightMm: nextW });
-      return;
-    }
-    if (dimensions.aspectLocked && dimensions.widthMm > 0) {
-      const ratio = dimensions.heightMm / dimensions.widthMm;
-      const nextH = Math.max(100, Math.min(1000, Math.round(nextW * ratio)));
-      onChangeDimensions({ presetId: 'custom', widthMm: nextW, heightMm: nextH });
-    } else {
-      onChangeDimensions({ presetId: 'custom', widthMm: nextW });
-    }
+  const resizeAxis = (axis: 'width' | 'height', value: number) => {
+    const next = planAxisResize(dimensions, axis, value, lockScale);
+    onSetPrintSize(next.widthMm, next.heightMm, next.coverageMeters);
   };
-
-  const handleHeightSliderChange = (nextH: number) => {
-    if (dimensions.aspectLocked && dimensions.heightMm > 0) {
-      const ratio = dimensions.widthMm / dimensions.heightMm;
-      const nextW = Math.max(100, Math.min(1000, Math.round(nextH * ratio)));
-      onChangeDimensions({ presetId: 'custom', widthMm: nextW, heightMm: nextH });
-    } else {
-      onChangeDimensions({ presetId: 'custom', heightMm: nextH });
-    }
-  };
+  const handleWidthSliderChange = (value: number) => resizeAxis('width', value);
+  const handleHeightSliderChange = (value: number) => resizeAxis('height', value);
 
   const tabs: Array<{ id: DockTab; label: string; icon: typeof Ruler }> = [
     { id: 'format', label: 'Shape', icon: Ruler },
@@ -269,11 +255,11 @@ export function RightSidebar({
         <summary>Print planning <span>{readiness.filaments.length} colors · {readiness.tileWidthMm} × {readiness.tileHeightMm} mm per plate</span></summary>
         <div className="map-planner-body">
           <div className="map-planner-row"><label>Printer<select value={printer} onChange={event => setPrinter(event.target.value as 'A1' | 'P2S')}><option>A1</option><option>P2S</option></select></label><span>256 × 256 mm bed</span></div>
-          <div className="map-planner-row"><label>Map width (mm)<input type="number" min="100" max="1000" value={dimensions.widthMm} onChange={event => { const width = Number(event.target.value); if (width >= 100 && width <= 1000) onSetPrintSize(width, dimensions.aspectLocked ? Math.round(dimensions.heightMm * width / dimensions.widthMm) : dimensions.heightMm, lockScale ? Math.round(dimensions.coverageMeters * width / dimensions.widthMm) : undefined); }}/></label><label>Map height (mm)<input type="number" min="100" max="1000" value={dimensions.heightMm} onChange={event => { const height = Number(event.target.value); if (height >= 100 && height <= 1000) onSetPrintSize(dimensions.widthMm, height, undefined); }}/></label></div>
-          <label className="map-planner-check"><input type="checkbox" checked={lockScale} onChange={event => setLockScale(event.target.checked)}/> Keep scale when width changes</label>
+          <div className="map-planner-row"><label>Map width (mm)<input type="number" min="100" max="1000" value={dimensions.widthMm} onChange={event => { const width = Number(event.target.value); if (width >= 100 && width <= 1000) resizeAxis('width', width); }}/></label><label>Map height (mm)<input type="number" min="100" max="1000" value={dimensions.heightMm} onChange={event => { const height = Number(event.target.value); if (height >= 100 && height <= 1000) resizeAxis('height', height); }}/></label></div>
+          <label className="map-planner-check"><input type="checkbox" checked={lockScale} onChange={event => setLockScale(event.target.checked)}/> Keep scale when resizing</label>
           <p>Approximate scale 1:{mapScale.toLocaleString()} · {dimensions.coverageMeters.toLocaleString()} m across</p>
           <p className={fitFactor < 1 ? 'map-print-warning' : ''}>{fitFactor < 1 ? `Exceeds ${printer} safe area (${safeBedMm} × ${safeBedMm} mm) per plate.` : `Fits the ${printer} safe area (${safeBedMm} × ${safeBedMm} mm) per plate.`}</p>
-          {fitFactor < 1 && <button type="button" className="map-secondary-button" onClick={() => onSetPrintSize(Math.max(100, Math.floor(dimensions.widthMm * fitFactor)), Math.max(100, Math.floor(dimensions.heightMm * fitFactor)), lockScale ? Math.round(dimensions.coverageMeters * fitFactor) : undefined)}>Fit to {printer} bed</button>}
+          {fitFactor < 1 && <button type="button" className="map-secondary-button" onClick={() => onFitToBed(safeBedMm, lockScale)}>Fit to {printer} bed</button>}
           <div className="map-planner-row"><label>Available filaments<select value={filamentBudget} onChange={event => setFilamentBudget(Number(event.target.value))}>{[1,2,3,4].map(n => <option key={n} value={n}>{n}</option>)}</select></label><span>{readiness.filaments.length} currently required</span></div>
           <label>Suggested palette<select value={paletteId} onChange={event => setPaletteId(event.target.value as typeof paletteId)}>{PRINT_PALETTES.map(p => <option key={p.id} value={p.id}>{p.name} · {p.description}</option>)}</select></label>
           <div className="map-palette-preview">{[...new Set([planned.layers.baseColor, planned.layers.buildingColor, planned.layers.roadColor, planned.layers.waterColor])].map(color => <span key={color} style={{background:color}} title={color}/>)}</div>
